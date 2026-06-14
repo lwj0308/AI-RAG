@@ -1,0 +1,258 @@
+/**
+ * 全局样式 - Warm Editorial 设计系统
+ *
+ * 小白讲解：
+ * 这个文件定义了整个应用的"视觉基因"——颜色、字体、间距、动画等。
+ * 通过 CSS 变量（就是那些 --xxx 的东西），改一个值就能影响全局。
+ *
+ * 设计理念：温暖编辑风（Warm Editorial）
+ * - 深色优先，琥珀色调为主色
+ * - 不用烂大街的蓝紫色，走温暖高级路线
+ * - 微妙的纹理和光影，让界面有"质感"
+ */
+
+/* ============ 基础重置 ============ */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body, #app {
+  height: 100%;
+  font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Noto Sans SC', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ============ 浅色主题变量 ============ */
+:root {
+  /* 侧边栏 */
+  --sidebar-bg: #f7f4f0;
+  --sidebar-border: #e8e2da;
+  --sidebar-hover: #ede8e1;
+  --sidebar-active: #f0e8dc;
+  --sidebar-active-border: #c8956c;
+
+  /* 聊天区 */
+  --chat-bg: #fdfcfa;
+  --chat-input-bg: #ffffff;
+  --chat-input-border: #e0dbd4;
+
+  /* 消息 */
+  --msg-user-bg: #2c2418;
+  --msg-user-text: #f5f0e8;
+  --msg-ai-text: #2c2418;
+
+  /* 顶栏 */
+  --header-bg: rgba(253, 252, 250, 0.85);
+  --header-border: #e8e2da;
+
+  /* 文字层级 */
+  --text-primary: #2c2418;
+  --text-secondary: #7a6e5f;
+  --text-muted: #b0a595;
+
+  /* 代码块 */
+  --code-bg: #1a1714;
+  --code-header-bg: #262018;
+
+  /* 滚动条 */
+  --scrollbar-thumb: #d4ccc2;
+  --scrollbar-track: transparent;
+
+  /* 阴影 */
+  --shadow-sm: 0 1px 3px rgba(44, 36, 24, 0.06);
+  --shadow-md: 0 4px 12px rgba(44, 36, 24, 0.08);
+  --shadow-lg: 0 8px 30px rgba(44, 36, 24, 0.12);
+
+  /* 圆角 */
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+  --radius-xl: 28px;
+
+  /* 主色调：琥珀色 */
+  --accent: #c8956c;
+  --accent-light: #e8c9a8;
+  --accent-dark: #a07048;
+  --accent-glow: rgba(200, 149, 108, 0.25);
+
+  /* 过渡 */
+  --transition: 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-slow: 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* 噪点纹理（浅色模式下非常微妙的颗粒感） */
+  --noise-opacity: 0.03;
+}
+
+/* ============ 深色主题变量 ============ */
+html.dark {
+  --sidebar-bg: #161412;
+  --sidebar-border: #2a2520;
+  --sidebar-hover: #1e1b17;
+  --sidebar-active: #2a2218;
+  --sidebar-active-border: #d4a574;
+
+  --chat-bg: #0d0c0a;
+  --chat-input-bg: #1a1714;
+  --chat-input-border: #2a2520;
+
+  --msg-user-bg: #d4a574;
+  --msg-user-text: #0d0c0a;
+  --msg-ai-text: #e8e0d4;
+
+  --header-bg: rgba(13, 12, 10, 0.85);
+  --header-border: #2a2520;
+
+  --text-primary: #e8e0d4;
+  --text-secondary: #9a8e7e;
+  --text-muted: #5c5347;
+
+  --code-bg: #0a0908;
+  --code-header-bg: #161412;
+
+  --scrollbar-thumb: #3a3530;
+  --scrollbar-track: transparent;
+
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 8px 30px rgba(0, 0, 0, 0.5);
+
+  --accent: #d4a574;
+  --accent-light: #e8c9a8;
+  --accent-dark: #b8864c;
+  --accent-glow: rgba(212, 165, 116, 0.2);
+
+  --noise-opacity: 0.04;
+}
+
+/* ============ 全局噪点纹理叠加 ============ */
+/* 小白讲解：这层半透明的噪点让界面有"纸张质感"，不是纯平色块 */
+body::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 9999;
+  opacity: var(--noise-opacity);
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 256px 256px;
+}
+
+/* ============ 滚动条美化 ============ */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 10px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+/* ============ 通用过渡动画 ============ */
+
+/* 淡入淡出 */
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.25s ease;
+}
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+}
+
+/* 右侧滑入滑出（知识库面板） */
+.slide-enter-active,
+.slide-leave-active {
+  transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.35s ease;
+}
+.slide-enter-from {
+  transform: translateX(24px);
+  opacity: 0;
+}
+.slide-leave-to {
+  transform: translateX(24px);
+  opacity: 0;
+}
+
+/* 消息入场动画 */
+@keyframes msgSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* AI 头像脉冲动画（生成中） */
+@keyframes avatarPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 var(--accent-glow);
+  }
+  50% {
+    box-shadow: 0 0 0 6px transparent;
+  }
+}
+
+/* 打字指示器弹跳 */
+@keyframes typingBounce {
+  0%, 60%, 100% { transform: translateY(0); }
+  30% { transform: translateY(-6px); }
+}
+
+/* 欢迎页标题渐入 */
+@keyframes welcomeFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 微光扫过效果（按钮 hover） */
+@keyframes shimmer {
+  0% { background-position: -200% center; }
+  100% { background-position: 200% center; }
+}
+
+/* ============ Element Plus 全局覆盖 ============ */
+
+/* 让 Element Plus 的主色跟随我们的琥珀色 */
+:root {
+  --el-color-primary: #c8956c;
+  --el-color-primary-light-3: #d4a574;
+  --el-color-primary-light-5: #e0b88c;
+  --el-color-primary-light-7: #ecd0ae;
+  --el-color-primary-light-9: #f5e6d4;
+  --el-color-primary-dark-2: #a07048;
+}
+
+html.dark {
+  --el-color-primary: #d4a574;
+  --el-color-primary-light-3: #e0b88c;
+  --el-color-primary-light-5: #ecd0ae;
+  --el-color-primary-light-7: #f0dcc0;
+  --el-color-primary-light-9: #f5e6d4;
+  --el-color-primary-dark-2: #b8864c;
+}

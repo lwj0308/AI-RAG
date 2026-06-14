@@ -1,0 +1,154 @@
+# ============================================================
+# 应用配置文件
+# 小白讲解：这里配置了程序启动需要的所有参数
+# 修改这里的值不需要重新编译，重启服务即可
+# ============================================================
+
+# 服务端口
+server:
+  port: 8080
+  servlet:
+    encoding:
+      charset: UTF-8
+      enabled: true
+      force: true
+
+# Spring 相关配置
+spring:
+  application:
+    name: ai-agent
+
+  # ============================================================
+  # 数据源配置（MySQL）
+  # ============================================================
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://localhost:3306/ai_agent_db?useUnicode=true&characterEncoding=utf-8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    username: root
+    password: root
+
+  # ============================================================
+  # Redis 配置（缓存 + 向量存储）
+  # ============================================================
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      # Redis 密码（如果设置了才需要）
+      # password: your-password
+      # 使用第 0 号数据库
+      database: 0
+      timeout: 30s
+
+  # ============================================================
+  # 文件上传配置
+  # ============================================================
+  servlet:
+    multipart:
+      # 单个文件最大 50MB
+      max-file-size: 50MB
+      # 整个请求最大 50MB
+      max-request-size: 50MB
+
+# ============================================================
+# MyBatis Plus 配置
+# ============================================================
+mybatis-plus:
+  configuration:
+    # 驼峰命名转换：userName -> user_name
+    map-underscore-to-camel-case: true
+    # 打印 SQL（开发用，生产环境建议关闭）
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  global-config:
+    db-config:
+      # 主键自增
+      id-type: auto
+  mapper-locations: classpath:mapper/*.xml
+
+# ============================================================
+# AI Agent 自定义配置（核心学习点）
+# ============================================================
+ai:
+  # LLM 提供商（核心！切换 Ollama / OpenAI）
+  # 小白讲解：
+  #   ollama  → 使用本地 Ollama 服务（默认，零成本）
+  #   openai  → 使用 OpenAI API（需要 API Key，暂未实现）
+  #   切换方法：只改这个值，重启后端即可，其他代码不用动！
+  provider: ollama
+
+  # 默认模型名称（前端没传 modelName 时用这个值）
+  # 小白讲解：改成你本地 Ollama 里安装的模型名
+  default-model: gemma4
+
+  # 可选模型列表（前端模型选择器展示用）
+  # 小白讲解：你安装了哪些模型就写哪些，前端会自动展示
+  models:
+    - name: gemma4
+      description: Google Gemma 4，多模态模型，推荐
+    - name: qwen2.5
+      description: 通义千问，中文效果好
+    - name: llama3
+      description: Meta Llama 3，英文效果好
+    - name: mistral
+      description: Mistral，速度快
+
+  # Ollama 服务地址（本地 Ollama 默认端口 11434）
+  ollama:
+    base-url: http://localhost:11434
+    # 聊天模型（Google 开源多模态模型，Apache 2.0 可商用）
+    chat-model: gemma4
+    # Embedding 模型（把文本转成向量用的模型）
+    embedding-model: qwen3-embedding:0.6b
+    # 请求超时时间（秒）
+    # 小白讲解：模型首次运行需要加载到内存（冷启动），大模型可能要很久
+    # 120 秒是默认值，如果经常超时就加大，比如 300 秒（5 分钟）
+    timeout: 300
+
+  # 知识库相关配置
+  knowledge:
+    # 文档存储目录
+    storage-path: ./data/knowledge
+    # 每段文本的最大字符数（把大文档切分成小段）
+    chunk-size: 500
+    # 相邻两段之间的重叠字符数（确保语义不被切断）
+    chunk-overlap: 50
+    # 每次检索返回的相关段落数
+    max-results: 3
+    # 搜索最低相似度阈值（0~1，越高越严格，低于此值的结果会被过滤）
+    min-score: 0.5
+
+  # ============================================================
+  # 向量存储配置（核心！切换 InMemory / Qdrant）
+  # 小白讲解：
+  #   type: memory  → 用内存存储（默认，零配置，但重启丢失）
+  #   type: qdrant  → 用 Qdrant 数据库（推荐，数据持久化，重启不丢失）
+  #
+  #   切换方法：只改 type 的值，重启后端即可，其他代码不用动！
+  # ============================================================
+  vector-store:
+    # 存储类型：memory 或 qdrant
+    type: qdrant
+    # Qdrant 连接配置（type=qdrant 时生效）
+    qdrant:
+      host: localhost
+      # GRPC 端口（REST 端口是 6333，GRPC 端口是 6334，LangChain4j 使用 GRPC）
+      port: 6334
+      # 集合名称（类似 MySQL 的表名）
+      collection-name: ai-agent-knowledge-base
+      # 向量维度：必须和 embedding-model 输出一致
+      # nomic-embed-text: 768，qwen3-embedding:0.6b: 1024，mxbai-embed-large: 1024
+      dimension: 1024
+
+# ============================================================
+# 日志配置
+# 小白讲解：
+#   详细的日志归档策略在 logback-spring.xml 中配置，包括：
+#   - 日志文件路径：./logs/
+#   - 按日期+大小自动归档，旧日志自动压缩
+#   - 全量日志保留 30 天，错误日志保留 60 天
+#   这里只配置日志级别
+# ============================================================
+logging:
+  level:
+    com.aiagent: debug
+    dev.langchain4j: info

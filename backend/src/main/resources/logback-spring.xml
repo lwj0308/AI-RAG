@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Logback 日志配置（Spring Boot 专用版）
+
+    小白讲解：
+    这个文件告诉 Spring Boot "日志怎么记、记到哪里、保留多久"。
+    没有这个文件时，Spring Boot 只把日志打印到控制台，关掉程序就没了。
+    有了这个文件后，日志会同时：
+    1. 打印到控制台（方便开发时看）
+    2. 写入日志文件（方便事后排查问题）
+    3. 自动归档（按日期+大小切割，旧日志自动压缩，超期自动删除）
+
+    归档策略：
+    - 每天一个日志文件，文件名带日期，如 app.2026-06-14.log
+    - 单个文件超过 100MB 也切割（防止单个文件太大打不开）
+    - 最多保留 30 天的日志（超过自动删除，防止磁盘撑爆）
+    - 归档文件自动 gzip 压缩（省磁盘空间）
+-->
+<configuration>
+
+    <!-- ============================================================ -->
+    <!-- 日志文件存储路径（所有日志文件都放在这个目录下）-->
+    <!-- 小白讲解：./logs 表示项目运行目录下的 logs 文件夹 -->
+    <!-- Windows 下就是和 jar 包同级的 logs 文件夹 -->
+    <!-- ============================================================ -->
+    <property name="LOG_PATH" value="./logs"/>
+    <!-- 应用名称（用于日志文件名前缀）-->
+    <property name="APP_NAME" value="ai-agent"/>
+
+    <!-- ============================================================ -->
+    <!-- 控制台输出（开发时用，生产环境可以关掉）-->
+    <!-- ============================================================ -->
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <!-- 日志格式：时间 | 级别 | 线程 | 类名 | 消息 -->
+            <!-- %d{yyyy-MM-dd HH:mm:ss.SSS} → 精确到毫秒的时间 -->
+            <!-- %-5level → 日志级别左对齐占5位（INFO 、DEBUG、ERROR）-->
+            <!-- %cyan / %green / %red → 控制台彩色输出 -->
+            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} %cyan(%-5level) [%thread] %green(%logger{36}) - %msg%n</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <!-- ============================================================ -->
+    <!-- 主日志文件（记录所有级别的日志）-->
+    <!-- 小白讲解：这是"总日志"，不管 INFO、DEBUG 还是 ERROR 都记 -->
+    <!-- ============================================================ -->
+    <appender name="FILE_ALL" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <!-- 当前正在写的日志文件名 -->
+        <file>${LOG_PATH}/${APP_NAME}.log</file>
+
+        <encoder>
+            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] %logger{50} - %msg%n</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+
+        <!-- 归档策略：按时间 + 大小滚动 -->
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <!--
+                归档文件名格式：ai-agent.2026-06-14.0.log.gz
+                %d → 日期
+                %i → 同一天内的第几个文件（超过 100MB 就切一个新文件）
+                .gz → 自动 gzip 压缩
+            -->
+            <fileNamePattern>${LOG_PATH}/archive/${APP_NAME}.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+            <!-- 单个日志文件最大 100MB（超过就切割）-->
+            <maxFileSize>100MB</maxFileSize>
+            <!-- 最多保留 30 天的归档日志 -->
+            <maxHistory>30</maxHistory>
+            <!-- 所有归档日志总大小上限 5GB（超过就删最旧的）-->
+            <totalSizeCap>5GB</totalSizeCap>
+        </rollingPolicy>
+    </appender>
+
+    <!-- ============================================================ -->
+    <!-- 错误日志文件（只记录 ERROR 级别，方便快速定位问题）-->
+    <!-- 小白讲解：出了问题先看这个文件，比在总日志里找快多了 -->
+    <!-- ============================================================ -->
+    <appender name="FILE_ERROR" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${LOG_PATH}/${APP_NAME}-error.log</file>
+
+        <encoder>
+            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] %logger{50} - %msg%n</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+
+        <!-- 只记录 ERROR 级别 -->
+        <filter class="ch.qos.logback.classic.filter.LevelFilter">
+            <level>ERROR</level>
+            <onMatch>ACCEPT</onMatch>
+            <onMismatch>DENY</onMismatch>
+        </filter>
+
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_PATH}/archive/${APP_NAME}-error.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+            <maxFileSize>50MB</maxFileSize>
+            <!-- 错误日志保留更久：60 天 -->
+            <maxHistory>60</maxHistory>
+            <totalSizeCap>2GB</totalSizeCap>
+        </rollingPolicy>
+    </appender>
+
+    <!-- ============================================================ -->
+    <!-- LLM 调用日志（单独文件，记录 AI 模型的每次调用）-->
+    <!-- 小白讲解：AI 调用比较重要，单独记一个文件方便统计和审计 -->
+    <!-- ============================================================ -->
+    <appender name="FILE_LLM" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${LOG_PATH}/${APP_NAME}-llm.log</file>
+
+        <encoder>
+            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] - %msg%n</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_PATH}/archive/${APP_NAME}-llm.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+            <maxFileSize>100MB</maxFileSize>
+            <maxHistory>30</maxHistory>
+            <totalSizeCap>3GB</totalSizeCap>
+        </rollingPolicy>
+    </appender>
+
+    <!-- ============================================================ -->
+    <!-- 日志级别配置 -->
+    <!-- 小白讲解： -->
+    <!--   DEBUG → 最详细，开发时用 -->
+    <!--   INFO  → 正常运行信息，生产环境推荐 -->
+    <!--   WARN  → 警告，不影响运行但需要关注 -->
+    <!--   ERROR → 错误，需要排查处理 -->
+    <!-- ============================================================ -->
+
+    <!-- LLM 调用相关的日志单独写到 LLM 日志文件 -->
+    <logger name="com.aiagent.llm" level="DEBUG" additivity="true">
+        <appender-ref ref="FILE_LLM"/>
+    </logger>
+
+    <!-- AOP 切面日志也写到 LLM 日志文件 -->
+    <logger name="com.aiagent.infra.aop" level="DEBUG" additivity="true">
+        <appender-ref ref="FILE_LLM"/>
+    </logger>
+
+    <!-- LangChain4j 框架日志（减少噪音）-->
+    <logger name="dev.langchain4j" level="INFO"/>
+
+    <!-- Spring 框架日志（减少噪音）-->
+    <logger name="org.springframework" level="WARN"/>
+
+    <!-- MyBatis SQL 日志（开发时开 DEBUG 看具体 SQL）-->
+    <logger name="com.aiagent.mapper" level="DEBUG"/>
+
+    <!-- ============================================================ -->
+    <!-- 根日志配置（全局默认）-->
+    <!-- 小白讲解：所有没有单独配置的包，都走这个规则 -->
+    <!-- ============================================================ -->
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="FILE_ALL"/>
+        <appender-ref ref="FILE_ERROR"/>
+    </root>
+
+</configuration>

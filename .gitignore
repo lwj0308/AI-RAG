@@ -1,0 +1,33 @@
+# ============ 后端 ============
+# Maven
+backend/target/
+
+# IDE
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/
+.settings/
+.project
+.classpath
+
+# 日志
+logs/
+*.log
+
+# 环境配置（可能含敏感信息）
+.env
+*.env.local
+
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# ============ 前端 ============
+frontend/node_modules/
+frontend/dist/
+
+# ============ 数据目录 ============
+data/
