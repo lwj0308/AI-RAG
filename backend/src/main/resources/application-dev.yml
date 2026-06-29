@@ -1,0 +1,19 @@
+# ============================================================
+# 开发环境配置（profile = dev，默认激活）
+# 小白讲解：
+# 本地开发时为了方便排查问题：
+# - 开启 SQL 日志打印（看每条 SQL 是怎么执行的）
+# - 日志级别用 debug（看更详细的信息）
+# - 启动时如果没装 JWT 密钥也允许用默认值（方便首次体验）
+# ============================================================
+
+# MyBatis Plus：开发环境打印 SQL 到控制台
+mybatis-plus:
+  configuration:
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+
+# 日志级别：开发环境用 debug，方便排查
+logging:
+  level:
+    com.aiagent: debug
+    dev.langchain4j: info

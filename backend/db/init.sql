@@ -14,18 +14,33 @@ CREATE DATABASE IF NOT EXISTS ai_agent_db
 USE ai_agent_db;
 
 -- ============================================================
--- 表1：chat_session（会话表）
+-- 表1：user（用户表）
+-- 存储注册用户信息，用于登录鉴权
+-- ============================================================
+DROP TABLE IF EXISTS user;
+CREATE TABLE user (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主键ID',
+    username VARCHAR(50) NOT NULL UNIQUE COMMENT '用户名（登录用，唯一）',
+    password VARCHAR(100) NOT NULL COMMENT '密码（BCrypt 加密存储，不可逆）',
+    nickname VARCHAR(50) COMMENT '昵称（展示用，不传默认为用户名）',
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间'
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户表';
+
+-- ============================================================
+-- 表2：chat_session（会话表）
 -- 存储用户的多个聊天会话
 -- ============================================================
 DROP TABLE IF EXISTS chat_session;
 CREATE TABLE chat_session (
     id BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主键ID',
     title VARCHAR(200) NOT NULL COMMENT '会话标题',
-    model_name VARCHAR(50) DEFAULT 'qwen2.5' COMMENT '使用的模型名称',
+    model_name VARCHAR(50) DEFAULT 'gemma4' COMMENT '使用的模型名称',
     use_knowledge TINYINT DEFAULT 1 COMMENT '是否使用知识库 (0=否, 1=是)',
     use_tools TINYINT DEFAULT 0 COMMENT '是否使用工具调用 (0=否, 1=是)',
+    user_id BIGINT DEFAULT NULL COMMENT '所属用户ID（水平越权防护，NULL表示迁移数据无归属）',
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    INDEX idx_user_id (user_id),
     INDEX idx_created_at (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='聊天会话表';
 
@@ -68,7 +83,7 @@ CREATE TABLE knowledge_doc (
 -- 测试数据：插入一条示例会话
 -- ============================================================
 INSERT INTO chat_session (title, model_name, use_knowledge, use_tools)
-VALUES ('欢迎使用 AI Agent', 'qwen2.5', 1, 0);
+VALUES ('欢迎使用 AI Agent', 'gemma4', 1, 0);
 
 INSERT INTO chat_message (session_id, role, content) VALUES
 (1, 'system', '你是一个乐于助人的助手'),
@@ -78,4 +93,4 @@ INSERT INTO chat_message (session_id, role, content) VALUES
 -- 执行完成提示
 -- ============================================================
 SELECT '✅ 数据库初始化完成！' AS message;
-SELECT '共创建 3 张表: chat_session, chat_message, knowledge_doc' AS info;
+SELECT '共创建 4 张表: user, chat_session, chat_message, knowledge_doc' AS info;

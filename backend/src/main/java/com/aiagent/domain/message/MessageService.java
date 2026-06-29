@@ -8,7 +8,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * 消息服务
@@ -63,6 +66,37 @@ public class MessageService {
         QueryWrapper<ChatMessage> wrapper = new QueryWrapper<>();
         wrapper.eq("session_id", sessionId);
         return Math.toIntExact(messageMapper.selectCount(wrapper));
+    }
+
+    /**
+     * 批量统计多个会话的消息数量（修复 N+1 查询问题）
+     *
+     * 小白讲解：
+     * 以前 SessionService.getAllWithMessageCount 会在循环里逐个调用 countBySessionId，
+     * 假设用户有 10 个会话，就要执行 1 + 10 = 11 次 SQL 查询（这就是 N+1 问题）。
+     *
+     * 现在改用一条 SQL：SELECT session_id, COUNT(*) FROM chat_message
+     *                  WHERE session_id IN (?, ?, ...) GROUP BY session_id
+     * 一次查询就能拿到所有会话的消息数，性能更好。
+     *
+     * @param sessionIds 会话 ID 列表
+     * @return Map<sessionId, 消息数量>，未在结果中出现的会话视为 0 条
+     */
+    public Map<Long, Integer> countBySessionIds(List<Long> sessionIds) {
+        if (sessionIds == null || sessionIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        // 用 QueryWrapper 构建 GROUP BY 查询
+        QueryWrapper<ChatMessage> wrapper = new QueryWrapper<>();
+        wrapper.select("session_id AS sessionId, COUNT(*) AS cnt")
+                .in("session_id", sessionIds)
+                .groupBy("session_id");
+        List<Map<String, Object>> rows = messageMapper.selectMaps(wrapper);
+        // 把 List<Map> 转成 Map<sessionId, count>，方便后续按 sessionId 取值
+        return rows.stream().collect(Collectors.toMap(
+                row -> ((Number) row.get("sessionId")).longValue(),
+                row -> ((Number) row.get("cnt")).intValue()
+        ));
     }
 
     /**

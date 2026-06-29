@@ -1,0 +1,24 @@
+# ============================================================
+# 生产环境配置（profile = prod）
+# 小白讲解：
+# 生产环境（部署到服务器给真实用户用）讲究安全和性能：
+# - 关闭 SQL 日志打印（避免日志爆满 + 泄露数据）
+# - 日志级别用 info（只记关键信息，debug 日志太多）
+# - JWT 密钥必须通过环境变量 JWT_SECRET 注入（不能用默认值）
+#
+# 启动方法：
+#   java -jar -Dspring.profiles.active=prod ai-agent-backend.jar
+#   或设置环境变量 SPRING_PROFILES_ACTIVE=prod
+# ============================================================
+
+# MyBatis Plus：生产环境不打印 SQL（避免日志爆满 + 性能损耗）
+# 不配置 log-impl 即可关闭 SQL 打印
+mybatis-plus:
+  configuration:
+    log-impl: org.apache.ibatis.logging.nologging.NoLoggingImpl
+
+# 日志级别：生产环境用 info，减少日志量
+logging:
+  level:
+    com.aiagent: info
+    dev.langchain4j: warn

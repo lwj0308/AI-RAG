@@ -26,6 +26,8 @@
         <langchain4j.beta.version>1.16.2-beta26</langchain4j.beta.version>
         <!-- MyBatis Plus 版本 -->
         <mybatis-plus.version>3.5.15</mybatis-plus.version>
+        <!-- JJWT 版本（JWT 库，Spring Boot 不管理，需手动指定） -->
+        <jjwt.version>0.12.6</jjwt.version>
     </properties>
 
     <!--
@@ -64,6 +66,12 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-aop</artifactId>
+        </dependency>
+
+        <!-- Spring Security：认证授权框架，保护 API 接口安全 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security</artifactId>
         </dependency>
 
         <!-- ============ AI 相关依赖（核心学习点）============ -->
@@ -145,6 +153,33 @@
         <dependency>
             <groupId>org.apache.commons</groupId>
             <artifactId>commons-lang3</artifactId>
+        </dependency>
+
+        <!-- Caffeine：高性能本地缓存，用于对话记忆的线程安全 LRU 淘汰 -->
+        <dependency>
+            <groupId>com.github.ben-manes.caffeine</groupId>
+            <artifactId>caffeine</artifactId>
+        </dependency>
+
+        <!-- ============ JWT 相关依赖（用于 API 鉴权）============ -->
+        <!-- 小白讲解：JWT (JSON Web Token) 是一种安全的"通行证"机制
+             用户登录后服务器发一个 JWT，之后每次请求带上它就能证明身份 -->
+        <dependency>
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-api</artifactId>
+            <version>${jjwt.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-impl</artifactId>
+            <version>${jjwt.version}</version>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-jackson</artifactId>
+            <version>${jjwt.version}</version>
+            <scope>runtime</scope>
         </dependency>
 
         <!-- ============ 测试依赖 ============ -->

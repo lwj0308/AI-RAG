@@ -27,8 +27,13 @@ import java.util.concurrent.TimeUnit;
 @Slf4j
 public class LlmCallAspect {
 
-    /** 最大并发 LLM 调用数 */
-    private static final int MAX_CONCURRENT_LLM_CALLS = 5;
+    /**
+     * 最大并发 LLM 调用数
+     * 小白讲解：与 SSE 线程池核心数（ai.sse-executor.core-size，默认 10）保持一致，
+     * 避免出现"SSE 连接已建立但 LLM 调用被限流"的体验问题。
+     * 如修改了 SSE 线程池大小，这里也要同步调整。
+     */
+    private static final int MAX_CONCURRENT_LLM_CALLS = 10;
 
     /** 获取信号量超时秒数 */
     private static final int ACQUIRE_TIMEOUT_SECONDS = 30;

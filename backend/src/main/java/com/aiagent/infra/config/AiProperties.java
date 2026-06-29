@@ -1,5 +1,6 @@
 package com.aiagent.infra.config;
 
+import jakarta.annotation.PostConstruct;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
@@ -30,6 +31,24 @@ public class AiProperties {
     private List<ModelOption> models = new ArrayList<>();
 
     private Ollama ollama = new Ollama();
+
+    /**
+     * 启动时校验关键配置
+     *
+     * 小白讲解：
+     * 程序启动时检查"必须的配置"是否合法。
+     * 比如选了 OpenAI 提供商但没配 API Key，启动就直接失败，
+     * 比运行到一半才报错好排查。
+     */
+    @PostConstruct
+    public void validate() {
+        if ("openai".equals(provider) && openai != null
+                && (openai.getApiKey() == null || openai.getApiKey().isBlank())) {
+            throw new IllegalStateException(
+                    "使用 OpenAI 提供商时必须配置 API Key，请通过环境变量 OPENAI_API_KEY 注入"
+                    + "（在 application.yml 中引用 ${OPENAI_API_KEY}）");
+        }
+    }
 
     private OpenAi openai = new OpenAi();
 

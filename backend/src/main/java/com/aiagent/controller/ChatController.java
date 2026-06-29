@@ -1,6 +1,7 @@
 package com.aiagent.controller;
 
 import com.aiagent.infra.exception.BusinessException;
+import com.aiagent.infra.security.SecurityUtils;
 import com.aiagent.dto.Result;
 import com.aiagent.dto.ChatRequest;
 import com.aiagent.dto.ChatResponse;
@@ -61,12 +62,17 @@ public class ChatController {
     /**
      * 普通聊天接口（非流式）
      * 传入用户消息，返回完整的 AI 回答
+     *
+     * 小白讲解：
+     * 从 SecurityContext 拿到当前登录用户 ID，传给 ChatService 校验会话归属。
+     * 这样即便前端伪造别人的 sessionId，后端也能识别并拒绝（防越权）。
      */
     @PostMapping("/chat")
     public Result<String> chat(@Valid @RequestBody ChatRequest request) {
-        log.info("💬 收到聊天请求，sessionId={}", request.getSessionId());
+        Long userId = SecurityUtils.getCurrentUserId();
+        log.info("💬 收到聊天请求，userId={}, sessionId={}", userId, request.getSessionId());
 
-        String answer = chatService.chat(request);
+        String answer = chatService.chat(userId, request);
         return Result.success(answer);
     }
 
@@ -86,7 +92,9 @@ public class ChatController {
     @PostMapping(value = "/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE, consumes = MediaType.APPLICATION_JSON_VALUE)
     public SseEmitter streamChat(@Valid @RequestBody ChatRequest request) {
 
-        log.info("🌊 [SSE] 收到流式请求，sessionId={}, message={}", request.getSessionId(), request.getMessage());
+        Long userId = SecurityUtils.getCurrentUserId();
+        log.info("🌊 [SSE] 收到流式请求，userId={}, sessionId={}, message={}",
+                userId, request.getSessionId(), request.getMessage());
 
         // 创建 SSE 连接（超时 5 分钟，给模型足够的生成时间）
         SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MS);
@@ -97,8 +105,8 @@ public class ChatController {
         // 注册 SSE 生命周期回调
         registerSseCallbacks(emitter, sseStopped);
 
-        // 使用线程池处理 AI 生成
-        sseExecutor.submit(() -> executeStreamTask(emitter, sseStopped, request));
+        // 使用线程池处理 AI 生成（携带 userId 用于会话归属校验）
+        sseExecutor.submit(() -> executeStreamTask(emitter, sseStopped, request, userId));
 
         return emitter;
     }
@@ -151,8 +159,9 @@ public class ChatController {
      * @param emitter SSE 发射器
      * @param sseStopped 连接停止标志
      * @param request 聊天请求
+     * @param userId 当前登录用户 ID（用于校验会话归属，防越权）
      */
-    private void executeStreamTask(SseEmitter emitter, AtomicBoolean sseStopped, ChatRequest request) {
+    private void executeStreamTask(SseEmitter emitter, AtomicBoolean sseStopped, ChatRequest request, Long userId) {
         try {
             // 推送开始标记
             sendSseEvent(emitter, ChatResponse.start(null));
@@ -163,7 +172,8 @@ public class ChatController {
             Consumer<String> tokenConsumer = createTokenConsumer(emitter, sseStopped, finalSessionId);
 
             // 调用流式生成（真流式：模型每生成一个 token 就推给前端）
-            String answer = chatService.streamChat(request, tokenConsumer);
+            // 传入 userId 用于在 ensureSession 中校验会话归属
+            String answer = chatService.streamChat(userId, request, tokenConsumer);
 
             // 如果 SSE 连接已断开，直接完成
             if (sseStopped.get()) {

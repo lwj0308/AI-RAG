@@ -8,7 +8,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -43,24 +42,21 @@ public class KnowledgeController {
                 file.getSize() / 1024);
 
         // 校验文件大小和类型（逻辑下沉到 Service 层）
+        // 小白讲解：校验失败会抛 BusinessException，由 GlobalExceptionHandler 统一处理
+        // 这里不再用 try-catch 包裹，避免吞掉业务异常的原始错误信息
         knowledgeService.validateFile(file);
 
-        try {
-            // 上传并处理文档
-            KnowledgeDoc doc = knowledgeService.uploadAndProcess(file);
+        // 上传并处理文档（处理失败会抛 BusinessException，包含具体原因）
+        KnowledgeDoc doc = knowledgeService.uploadAndProcess(file);
 
-            // 返回给前端的信息
-            Map<String, Object> result = new HashMap<>();
-            result.put("docId", doc.getId());
-            result.put("fileName", doc.getFileName());
-            result.put("status", doc.getStatus());
-            result.put("chunkCount", doc.getChunkCount());
-
-            return Result.success(result);
-        } catch (Exception e) {
-            log.error("上传失败", e);
-            return Result.error("上传失败，请检查文件格式是否正确");
-        }
+        // 返回给前端的信息（用 Map.of 构建不可变集合，更简洁安全）
+        Map<String, Object> result = Map.of(
+                "docId", doc.getId(),
+                "fileName", doc.getFileName(),
+                "status", doc.getStatus(),
+                "chunkCount", doc.getChunkCount()
+        );
+        return Result.success(result);
     }
 
     /**

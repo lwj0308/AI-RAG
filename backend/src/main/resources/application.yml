@@ -1,6 +1,11 @@
 # ============================================================
-# 应用配置文件
-# 小白讲解：这里配置了程序启动需要的所有参数
+# 应用配置文件（基础公共配置）
+# 小白讲解：
+# 这里只放"所有环境都一样"的公共配置。
+# 环境相关的配置（如 SQL 日志开关、日志级别）放到：
+#   application-dev.yml  → 本地开发（默认）
+#   application-prod.yml → 生产环境
+# 切换方法：启动时加 -Dspring.profiles.active=prod，或设环境变量 SPRING_PROFILES_ACTIVE=prod
 # 修改这里的值不需要重新编译，重启服务即可
 # ============================================================
 
@@ -17,15 +22,22 @@ server:
 spring:
   application:
     name: ai-agent
+  # 默认激活 dev 配置（本地开发零配置即可启动）
+  # 生产环境启动时用：-Dspring.profiles.active=prod 覆盖
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
 
   # ============================================================
   # 数据源配置（MySQL）
   # ============================================================
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://localhost:3306/ai_agent_db?useUnicode=true&characterEncoding=utf-8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
-    username: root
-    password: root
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:ai_agent_db}?useUnicode=true&characterEncoding=utf-8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    # 小白讲解：账号密码用环境变量注入，禁止硬编码
+    # 本地开发：在 .env 或系统环境变量设置 DB_USERNAME / DB_PASSWORD
+    # 默认值仅用于首次本地体验，生产环境务必通过环境变量覆盖
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:}
 
   # ============================================================
   # Redis 配置（缓存 + 向量存储）
@@ -51,19 +63,30 @@ spring:
       max-request-size: 50MB
 
 # ============================================================
-# MyBatis Plus 配置
+# MyBatis Plus 配置（公共部分）
+# 小白讲解：SQL 日志开关放到 dev/prod 配置文件里
 # ============================================================
 mybatis-plus:
   configuration:
     # 驼峰命名转换：userName -> user_name
     map-underscore-to-camel-case: true
-    # 打印 SQL（开发用，生产环境建议关闭）
-    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+    # log-impl 已移至 application-dev.yml（dev 打印 SQL，prod 关闭）
   global-config:
     db-config:
       # 主键自增
       id-type: auto
   mapper-locations: classpath:mapper/*.xml
+
+# ============================================================
+# JWT 鉴权配置
+# 小白讲解：JWT 是用户登录后的"电子通行证"
+# 生产环境务必通过环境变量 JWT_SECRET 注入密钥（至少 32 字节）
+# ============================================================
+jwt:
+  # 签名密钥（生产环境必须通过环境变量 JWT_SECRET 注入）
+  secret: ${JWT_SECRET:please-change-this-secret-key-in-production-environment-at-least-256-bits-long}
+  # 过期时间（毫秒），默认 24 小时
+  expiration: 86400000
 
 # ============================================================
 # AI Agent 自定义配置（核心学习点）
@@ -103,6 +126,19 @@ ai:
     # 小白讲解：模型首次运行需要加载到内存（冷启动），大模型可能要很久
     # 120 秒是默认值，如果经常超时就加大，比如 300 秒（5 分钟）
     timeout: 300
+
+  # ============================================================
+  # OpenAI 相关配置（ai.provider=openai 时生效）
+  # 小白讲解：API Key 必须通过环境变量注入，禁止硬编码
+  # 本地开发：设置系统环境变量 OPENAI_API_KEY
+  # ============================================================
+  openai:
+    api-key: ${OPENAI_API_KEY:}
+    base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
+    chat-model: gpt-4o
+    embedding-model: text-embedding-3-small
+    timeout: 60
+    temperature: 0.7
 
   # 知识库相关配置
   knowledge:
@@ -153,9 +189,6 @@ ai:
 #   - 日志文件路径：./logs/
 #   - 按日期+大小自动归档，旧日志自动压缩
 #   - 全量日志保留 30 天，错误日志保留 60 天
-#   这里只配置日志级别
+#   日志级别已移至 application-dev.yml / application-prod.yml
+#   （dev 用 debug 方便排查，prod 用 info 减少日志量）
 # ============================================================
-logging:
-  level:
-    com.aiagent: debug
-    dev.langchain4j: info

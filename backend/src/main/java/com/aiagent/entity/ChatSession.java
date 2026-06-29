@@ -33,6 +33,9 @@ public class ChatSession {
     /** 是否使用工具调用（0=否，1=是） */
     private Integer useTools;
 
+    /** 所属用户 ID（水平越权防护：用户只能访问自己的会话） */
+    private Long userId;
+
     /** 创建时间 */
     private LocalDateTime createdAt;
 
