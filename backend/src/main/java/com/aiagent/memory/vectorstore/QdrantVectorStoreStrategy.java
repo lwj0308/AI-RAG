@@ -1,9 +1,7 @@
 package com.aiagent.memory.vectorstore;
 
 import com.aiagent.dto.SearchResult;
-import com.aiagent.infra.config.AiProperties;
 import com.aiagent.infra.exception.BusinessException;
-import com.aiagent.llm.LlmProvider;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.langchain4j.data.embedding.Embedding;
@@ -12,7 +10,6 @@ import dev.langchain4j.store.embedding.EmbeddingSearchRequest;
 import dev.langchain4j.store.embedding.EmbeddingSearchResult;
 import dev.langchain4j.store.embedding.qdrant.QdrantEmbeddingStore;
 import jakarta.annotation.PostConstruct;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -40,23 +37,13 @@ import java.util.List;
  * 这样就不会和 InMemoryVectorStoreStrategy 冲突了。
  *
  * 设计模式：
- * 公共逻辑（切分文档、生成向量、附加 metadata、搜索流程）全部在接口的 default 方法中，
- * 本类只需实现三个最小差异方法：
- * - getLlmProvider()：提供 LLM 提供商
- * - storeEmbeddings()：存到 Qdrant
- * - searchEmbeddings()：从 Qdrant 搜索
+ * 切分文档、生成向量等公共逻辑已移到 EmbeddingService（LLM 层），
+ * 本类只负责"存"和"搜"，不再依赖 LlmProvider，消除了 Memory → LLM 的反向依赖。
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 @ConditionalOnProperty(name = "ai.vector-store.type", havingValue = "qdrant")
 public class QdrantVectorStoreStrategy implements VectorStoreStrategy {
-
-    /** LLM 提供商（通过它获取 Embedding 模型，不绑定具体厂商） */
-    private final LlmProvider llmProvider;
-
-    /** AI 配置属性（从 application.yml 读取切分大小、最低相似度等配置） */
-    private final AiProperties aiProperties;
 
     // ============ 从 application.yml 读取 Qdrant 配置 ============
 
@@ -134,19 +121,6 @@ public class QdrantVectorStoreStrategy implements VectorStoreStrategy {
     // ============ 实现最小差异方法 ============
 
     /**
-     * 提供 LLM 提供商（让接口的 default 方法能访问到）
-     */
-    @Override
-    public LlmProvider getLlmProvider() {
-        return llmProvider;
-    }
-
-    @Override
-    public AiProperties.Knowledge getKnowledgeConfig() {
-        return aiProperties.getKnowledge();
-    }
-
-    /**
      * 存入 Qdrant（Qdrant 模式专用）
      *
      * 小白讲解：
@@ -155,6 +129,9 @@ public class QdrantVectorStoreStrategy implements VectorStoreStrategy {
      * - 把向量数据存入 Qdrant
      * - 把文本内容写入 payload
      * - 把 metadata 也写入 payload
+     *
+     * @param segments  段落列表（已切分、已附加 metadata）
+     * @param embeddings 向量列表（已由 EmbeddingService 生成）
      */
     @Override
     public void storeEmbeddings(List<TextSegment> segments, List<Embedding> embeddings) {
@@ -197,13 +174,19 @@ public class QdrantVectorStoreStrategy implements VectorStoreStrategy {
      * 小白讲解：
      * 重写 searchRelevant() 加 try/catch 兜底，
      * Qdrant 网络异常时返回空结果而不是抛异常，避免影响用户体验。
+     *
+     * @param queryEmbedding 查询向量（已由 EmbeddingService 生成）
+     * @param maxResults     最多返回几段
+     * @param minScore       最低相似度阈值
+     * @return 相关的文档段落
      */
     @Override
-    public List<SearchResult> searchRelevant(String query, int maxResults) {
-        log.info("🔍 [QDRANT] 搜索: {}", truncateForLog(query, 50));
+    public List<SearchResult> searchRelevant(Embedding queryEmbedding, int maxResults, double minScore) {
+        log.info("🔍 [QDRANT] 搜索中...");
 
         try {
-            List<SearchResult> results = VectorStoreStrategy.super.searchRelevant(query, maxResults);
+            List<SearchResult> results = VectorStoreStrategy.super.searchRelevant(
+                    queryEmbedding, maxResults, minScore);
             log.info("🔍 [QDRANT] 搜索完成，找到 {} 段相关内容", results.size());
             return results;
         } catch (Exception e) {

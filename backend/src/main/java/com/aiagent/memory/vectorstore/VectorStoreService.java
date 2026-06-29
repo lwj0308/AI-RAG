@@ -2,8 +2,10 @@ package com.aiagent.memory.vectorstore;
 
 import com.aiagent.dto.SearchResult;
 import com.aiagent.infra.aop.LlmCall;
-import com.aiagent.memory.vectorstore.VectorStoreStrategy;
+import com.aiagent.llm.embedding.EmbeddingService;
 import dev.langchain4j.data.document.Document;
+import dev.langchain4j.data.embedding.Embedding;
+import dev.langchain4j.data.segment.TextSegment;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -25,7 +27,10 @@ import java.util.List;
  *
  * 这个类本身完全不用改！这就是策略模式的好处。
  *
- * 对外公开的 API 保持不变，所以 OllamaChatService 和 KnowledgeService 不需要任何修改。
+ * 架构说明：
+ * 嵌入逻辑（切分文档、生成向量）由 EmbeddingService（LLM 层）负责，
+ * 存储逻辑由 VectorStoreStrategy（Memory 层）负责，
+ * 本类作为门面协调两者，消除了 Memory → LLM 的反向依赖。
  */
 @Slf4j
 @Service
@@ -35,14 +40,18 @@ public class VectorStoreService {
     /** 向量存储策略（由 VectorStoreConfig 根据配置自动注入） */
     private final VectorStoreStrategy vectorStoreStrategy;
 
+    /** 嵌入服务（LLM 层，负责切分文档和生成向量） */
+    private final EmbeddingService embeddingService;
+
     /**
      * 把文档添加到向量库
      *
      * 小白讲解：
      * 步骤：
      * 1. 把大文档切成小段（比如每 500 字一段）
-     * 2. 每段文字调用 Embedding 模型转成向量
-     * 3. 把向量存起来（具体存到内存还是 Qdrant，由策略决定）
+     * 2. 给每段附加来源信息（文档 ID、文件名）
+     * 3. 每段文字调用 Embedding 模型转成向量
+     * 4. 把向量存起来（具体存到内存还是 Qdrant，由策略决定）
      *
      * @param docId    文档 ID（用于标识来源）
      * @param fileName 文档文件名（用于显示引用来源）
@@ -50,7 +59,14 @@ public class VectorStoreService {
      * @return 切分成了多少段
      */
     public int addDocument(long docId, String fileName, Document document) {
-        return vectorStoreStrategy.addDocument(docId, fileName, document);
+        // 1. 切分文档
+        List<TextSegment> segments = embeddingService.splitDocument(document);
+        // 2. 附加来源 metadata
+        embeddingService.attachMetadata(segments, docId, fileName);
+        // 3. 生成向量
+        List<Embedding> embeddings = embeddingService.embedSegments(segments);
+        // 4. 存储向量和段落
+        return vectorStoreStrategy.addDocument(segments, embeddings);
     }
 
     /**
@@ -68,7 +84,12 @@ public class VectorStoreService {
      */
     @LlmCall("向量搜索")
     public List<SearchResult> searchRelevant(String query, int maxResults) {
-        return vectorStoreStrategy.searchRelevant(query, maxResults);
+        // 1. 生成查询向量
+        Embedding queryEmbedding = embeddingService.embedQuery(query);
+        // 2. 获取最低相似度阈值
+        double minScore = embeddingService.getMinScore();
+        // 3. 搜索
+        return vectorStoreStrategy.searchRelevant(queryEmbedding, maxResults, minScore);
     }
 
     /**

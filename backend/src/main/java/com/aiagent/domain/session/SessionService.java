@@ -1,6 +1,8 @@
 package com.aiagent.domain.session;
 
 import com.aiagent.entity.ChatSession;
+import com.aiagent.entity.ChatMessage;
+import com.aiagent.domain.message.MessageService;
 import com.aiagent.infra.config.AiProperties;
 import com.aiagent.mapper.ChatSessionMapper;
 import com.aiagent.llm.chat.LlmChatService;
@@ -8,7 +10,6 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -31,8 +32,10 @@ public class SessionService {
 
     private final ChatSessionMapper sessionMapper;
 
-    /** AI 对话服务（使用 @Lazy 避免循环依赖） */
-    @Lazy
+    /** 消息服务（用于统计会话消息数量） */
+    private final MessageService messageService;
+
+    /** AI 对话服务（删除会话时清理对话记忆） */
     private final LlmChatService llmChatService;
 
     /** AI 配置属性（从 application.yml 读取默认模型名等配置） */
@@ -77,10 +80,58 @@ public class SessionService {
     }
 
     /**
+     * 获取所有会话列表，并填充每个会话的消息数量
+     *
+     * 小白讲解：
+     * 前端展示会话列表时需要显示每个会话有多少条消息，
+     * 这个方法在获取会话列表的同时，把消息数量也查出来填上，
+     * 避免 Controller 层直接操作 MessageService，保持职责清晰
+     */
+    public List<ChatSession> getAllWithMessageCount() {
+        List<ChatSession> sessions = getAll();
+        for (ChatSession session : sessions) {
+            session.setMessageCount(messageService.countBySessionId(session.getId()));
+        }
+        return sessions;
+    }
+
+    /**
      * 根据 ID 获取会话
      */
     public ChatSession getById(Long id) {
         return sessionMapper.selectById(id);
+    }
+
+    /**
+     * 根据 ID 获取会话，并填充消息数量
+     *
+     * 小白讲解：
+     * 前端查看会话详情时需要知道这个会话有多少条消息，
+     * 这个方法在获取会话的同时把消息数量也查出来填上
+     *
+     * @param id 会话 ID
+     * @return 带消息数量的会话对象，不存在则返回 null
+     */
+    public ChatSession getByIdWithMessageCount(Long id) {
+        ChatSession session = sessionMapper.selectById(id);
+        if (session != null) {
+            session.setMessageCount(messageService.countBySessionId(id));
+        }
+        return session;
+    }
+
+    /**
+     * 获取某个会话的消息列表
+     *
+     * 小白讲解：
+     * Controller 不再直接依赖 MessageService，而是通过 SessionService 来获取消息，
+     * 这样 Controller 只需要关心 SessionService，职责更清晰
+     *
+     * @param sessionId 会话 ID
+     * @return 该会话的所有消息（按时间正序）
+     */
+    public List<ChatMessage> getMessagesBySessionId(Long sessionId) {
+        return messageService.getBySessionId(sessionId);
     }
 
     /**

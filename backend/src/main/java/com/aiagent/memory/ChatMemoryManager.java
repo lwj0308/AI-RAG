@@ -11,9 +11,9 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 对话记忆管理器
@@ -36,8 +36,29 @@ public class ChatMemoryManager {
     /**
      * 对话记忆缓存：key = sessionId，value = 该会话的记忆
      * ChatMemory 会自动维护最近 N 条消息作为上下文
+     *
+     * 小白讲解：
+     * 用 LinkedHashMap 实现 LRU（最近最少使用）淘汰策略。
+     * 简单说就是：当缓存满了，自动把"最久没被访问"的会话踢出去，
+     * 而不是像之前那样一股脑全清空。
+     *
+     * 原理：LinkedHashMap 有个 removeEldestEntry 方法，
+     * 每次插入新元素时它会问"要不要把最老的元素删掉？"
+     * 我们重写这个方法，当元素数量超过上限时返回 true，就自动淘汰了。
+     *
+     * 注意：accessOrder=true 表示按访问顺序排列（最近访问的排后面），
+     * 这样最久没访问的就排在最前面，正好是我们要淘汰的目标。
      */
-    private final Map<Long, ChatMemory> memoryStore = new ConcurrentHashMap<>();
+    private final Map<Long, ChatMemory> memoryStore = new LinkedHashMap<>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Long, ChatMemory> eldest) {
+            if (size() > MAX_MEMORY_STORE_SIZE) {
+                log.info("🧹 LRU 淘汰会话记忆，sessionId: {}", eldest.getKey());
+                return true;  // 返回 true = 删掉最老的条目
+            }
+            return false;  // 返回 false = 不删
+        }
+    };
 
     /**
      * 每个会话最多记住多少条消息（控制上下文长度，避免 token 溢出）
@@ -47,7 +68,7 @@ public class ChatMemoryManager {
     /** 定时清理间隔：1小时 */
     private static final long CLEANUP_INTERVAL_MS = 3_600_000L;
 
-    /** 最大缓存会话数（超过此数清空所有缓存） */
+    /** 最大缓存会话数（超过此数触发 LRU 淘汰，移除最久未使用的会话） */
     private static final int MAX_MEMORY_STORE_SIZE = 100;
 
     /**
@@ -136,15 +157,27 @@ public class ChatMemoryManager {
     }
 
     /**
-     * 定时清理过期的对话记忆缓存
-     * 小白讲解：如果 memoryStore 积累了太多会话记忆，会占用大量内存
-     * 每小时检查一次，超过 100 个会话时清空所有缓存
+     * 定时清理对话记忆缓存
+     * 小白讲解：LRU 淘汰已经在每次插入时自动执行了，
+     * 这个定时任务作为兜底：每小时检查一次，打印当前缓存数量，
+     * 如果因为某些原因缓存膨胀，就批量清理最久未使用的会话。
      */
     @Scheduled(fixedRate = CLEANUP_INTERVAL_MS)
     public void cleanupStaleMemory() {
-        if (memoryStore.size() > MAX_MEMORY_STORE_SIZE) {
-            log.info("🧹 清理对话记忆缓存，当前数量: {}", memoryStore.size());
-            memoryStore.clear();
+        int size = memoryStore.size();
+        if (size > MAX_MEMORY_STORE_SIZE) {
+            // LRU 正常情况下不会走到这里，但作为安全兜底
+            log.info("🧹 兜底清理对话记忆缓存，当前数量: {}，超过上限: {}", size, MAX_MEMORY_STORE_SIZE);
+            // 移除最久未使用的一半会话（LinkedHashMap 按访问顺序排列，前面的就是最久没用的）
+            int removeCount = size - MAX_MEMORY_STORE_SIZE / 2;
+            var iterator = memoryStore.keySet().iterator();
+            for (int i = 0; i < removeCount && iterator.hasNext(); i++) {
+                Long key = iterator.next();
+                iterator.remove();
+                log.info("🧹 兜底淘汰会话记忆，sessionId: {}", key);
+            }
+        } else {
+            log.debug("📋 对话记忆缓存正常，当前数量: {}/{}", size, MAX_MEMORY_STORE_SIZE);
         }
     }
 }

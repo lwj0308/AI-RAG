@@ -15,8 +15,9 @@ public class CreateSessionRequest {
     @Size(max = 100, message = "标题最多100个字符")
     private String title = "新对话";
 
-    /** 使用的模型名称，默认 qwen2.5 */
-    private String modelName = "qwen2.5";
+    /** 使用的模型名称（为空则由后端从配置读取默认模型） */
+    @Size(max = 50, message = "模型名称不能超过50个字符")
+    private String modelName;
 
     /** 是否使用知识库（1=使用，0=不使用），默认使用 */
     private Integer useKnowledge = 1;

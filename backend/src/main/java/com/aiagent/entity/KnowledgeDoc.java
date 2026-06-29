@@ -27,7 +27,8 @@ public class KnowledgeDoc {
     /** 文件类型：pdf/word/txt/md */
     private String fileType;
 
-    /** 文件在服务器上的存储路径 */
+    /** 文件在服务器上的存储路径（不暴露给前端，防止路径泄露） */
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private String filePath;
 
     /** 文件大小（字节）*/

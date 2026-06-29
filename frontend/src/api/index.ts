@@ -1,6 +1,6 @@
 import axios from 'axios'
 import { ElMessage } from 'element-plus'
-import type { Session, Message, KnowledgeDoc } from '@/types'
+import type { Session, Message, KnowledgeDoc, ChatStreamResponse } from '@/types'
 
 /**
  * API 请求封装
@@ -50,6 +50,31 @@ request.interceptors.response.use(
   }
 )
 
+// ============ 泛型辅助函数 ============
+
+/**
+ * 类型安全的 GET 请求
+ * 小白讲解：用泛型 <T> 告诉 TypeScript 返回值是什么类型
+ * 这样调用方就能获得完整的类型提示，不再需要 as any
+ */
+function apiGet<T>(url: string): Promise<T> {
+  return request.get(url) as unknown as Promise<T>
+}
+
+/**
+ * 类型安全的 POST 请求
+ */
+function apiPost<T>(url: string, data?: any): Promise<T> {
+  return request.post(url, data) as unknown as Promise<T>
+}
+
+/**
+ * 类型安全的 DELETE 请求
+ */
+function apiDelete<T>(url: string): Promise<T> {
+  return request.delete(url) as unknown as Promise<T>
+}
+
 // ============ 会话相关接口 ============
 
 /**
@@ -57,7 +82,7 @@ request.interceptors.response.use(
  * 返回值：Session[] 数组（拦截器已自动解包）
  */
 export function getSessions(): Promise<Session[]> {
-  return request.get('/sessions') as any
+  return apiGet<Session[]>('/sessions')
 }
 
 /**
@@ -70,14 +95,14 @@ export function createSession(data: {
   useKnowledge?: number
   useTools?: number
 }): Promise<Session> {
-  return request.post('/sessions', data) as any
+  return apiPost<Session>('/sessions', data)
 }
 
 /**
  * 删除会话
  */
 export function deleteSession(id: number): Promise<void> {
-  return request.delete(`/sessions/${id}`) as any
+  return apiDelete<void>(`/sessions/${id}`)
 }
 
 /**
@@ -85,7 +110,7 @@ export function deleteSession(id: number): Promise<void> {
  * 返回值：Message[] 数组（拦截器已自动解包）
  */
 export function getSessionMessages(sessionId: number): Promise<Message[]> {
-  return request.get(`/sessions/${sessionId}/messages`) as any
+  return apiGet<Message[]>(`/sessions/${sessionId}/messages`)
 }
 
 // ============ 聊天相关接口 ============
@@ -107,8 +132,8 @@ export function getSessionMessages(sessionId: number): Promise<Message[]> {
  */
 export function sendChatMessage(
   req: { sessionId?: number; message: string; modelName?: string; useKnowledge?: boolean; useTools?: boolean },
-  onMessage: (data: any) => void,
-  onError: (error: any) => void,
+  onMessage: (data: ChatStreamResponse) => void,
+  onError: (error: Error) => void,
   onComplete: () => void,
   timeoutMs: number = 300000
 ): AbortController {
@@ -241,13 +266,14 @@ export function sendChatMessage(
  * 返回值：KnowledgeDoc[] 数组（拦截器已自动解包）
  */
 export function getKnowledgeDocs(): Promise<KnowledgeDoc[]> {
-  return request.get('/knowledge/docs') as any
+  return apiGet<KnowledgeDoc[]>('/knowledge/docs')
 }
 
 /**
  * 上传文档
+ * 小白讲解：上传后返回文档的基本信息，包括文档 ID、文件名、状态和分块数量
  */
-export function uploadDoc(file: File): Promise<any> {
+export function uploadDoc(file: File): Promise<{docId: number; fileName: string; status: string; chunkCount: number}> {
   const formData = new FormData()
   formData.append('file', file)
 
@@ -255,28 +281,29 @@ export function uploadDoc(file: File): Promise<any> {
     headers: {
       'Content-Type': 'multipart/form-data'
     }
-  })
+  }) as unknown as Promise<{docId: number; fileName: string; status: string; chunkCount: number}>
 }
 
 /**
  * 删除文档
  */
 export function deleteDoc(id: number): Promise<void> {
-  return request.delete(`/knowledge/docs/${id}`) as any
+  return apiDelete<void>(`/knowledge/docs/${id}`)
 }
 
 // ============ 系统相关接口 ============
 
 /**
  * 获取可用模型列表
+ * 小白讲解：返回模型信息数组，每个模型有名称和描述
  */
-export function getModels(): Promise<string[]> {
-  return request.get('/models') as any
+export function getModels(): Promise<Array<{name: string; description: string}>> {
+  return apiGet<Array<{name: string; description: string}>>('/models')
 }
 
 /**
  * 健康检查
  */
-export function healthCheck(): Promise<any> {
-  return request.get('/health')
+export function healthCheck(): Promise<{status: string}> {
+  return apiGet<{status: string}>('/health')
 }

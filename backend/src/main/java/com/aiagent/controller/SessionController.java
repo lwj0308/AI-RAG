@@ -5,7 +5,6 @@ import com.aiagent.dto.CreateSessionRequest;
 import com.aiagent.entity.ChatSession;
 import com.aiagent.entity.ChatMessage;
 import com.aiagent.domain.session.SessionService;
-import com.aiagent.domain.message.MessageService;
 import com.aiagent.infra.config.AiProperties;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -34,7 +33,6 @@ import java.util.stream.Collectors;
 public class SessionController {
 
     private final SessionService sessionService;
-    private final MessageService messageService;
 
     /** AI 配置属性（从 application.yml 读取模型列表等配置） */
     private final AiProperties aiProperties;
@@ -45,13 +43,7 @@ public class SessionController {
     @GetMapping("/sessions")
     public Result<List<ChatSession>> getSessions() {
         log.info("📋 获取会话列表");
-        List<ChatSession> sessions = sessionService.getAll();
-
-        // 为每个会话填充消息数量（前端显示用）
-        for (ChatSession session : sessions) {
-            session.setMessageCount(messageService.countBySessionId(session.getId()));
-        }
-
+        List<ChatSession> sessions = sessionService.getAllWithMessageCount();
         return Result.success(sessions);
     }
 
@@ -71,11 +63,10 @@ public class SessionController {
      */
     @GetMapping("/sessions/{id}")
     public Result<ChatSession> getSession(@PathVariable Long id) {
-        ChatSession session = sessionService.getById(id);
+        ChatSession session = sessionService.getByIdWithMessageCount(id);
         if (session == null) {
             return Result.error("会话不存在");
         }
-        session.setMessageCount(messageService.countBySessionId(id));
         return Result.success(session);
     }
 
@@ -95,7 +86,7 @@ public class SessionController {
     @GetMapping("/sessions/{id}/messages")
     public Result<List<ChatMessage>> getMessages(@PathVariable Long id) {
         log.info("📨 获取会话 {} 的消息列表", id);
-        List<ChatMessage> messages = messageService.getBySessionId(id);
+        List<ChatMessage> messages = sessionService.getMessagesBySessionId(id);
         return Result.success(messages);
     }
 

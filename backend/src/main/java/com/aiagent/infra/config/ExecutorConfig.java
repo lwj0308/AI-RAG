@@ -14,7 +14,7 @@ import jakarta.annotation.PreDestroy;
  * 线程池配置
  *
  * 小白讲解：
- * 线程池就像一个"工人池"——有 10 个工人，来一个任务就分配给空闲的工人
+ * 线程池就像一个"工人池"——有 N 个工人，来一个任务就分配给空闲的工人
  * 如果所有工人都忙，新任务就排队等
  *
  * 为什么要托管给 Spring？
@@ -26,20 +26,37 @@ import jakarta.annotation.PreDestroy;
 @Configuration
 public class ExecutorConfig {
 
+    private final AiProperties aiProperties;
+
+    /**
+     * 构造函数：注入 AI 配置属性
+     *
+     * 小白讲解：
+     * 通过构造函数注入 AiProperties，从中读取线程池大小配置。
+     * 这样线程池大小就可以在 application.yml 中修改，不用改代码。
+     *
+     * @param aiProperties AI 配置属性（包含 sseExecutor.coreSize）
+     */
+    public ExecutorConfig(AiProperties aiProperties) {
+        this.aiProperties = aiProperties;
+    }
+
     /**
      * SSE 流式推送专用线程池
      *
      * 小白讲解：
      * SSE 是长连接，每个聊天请求都要占一个线程
      * 所以线程池大小决定了能同时处理多少个聊天请求
-     * 10 个线程 = 最多 10 个人同时和 AI 聊天
+     * 线程数从 application.yml 的 ai.sse-executor.core-size 读取
+     * 默认 10 个线程 = 最多 10 个人同时和 AI 聊天
      */
     private ExecutorService sseExecutor;
 
     @Bean(name = "sseExecutor")
     public ExecutorService sseExecutor() {
+        int coreSize = aiProperties.getSseExecutor().getCoreSize();
         sseExecutor = Executors.newFixedThreadPool(
-                10,
+                coreSize,
                 r -> {
                     Thread t = new Thread(r);
                     t.setName("sse-worker-" + t.getId());
@@ -47,7 +64,7 @@ public class ExecutorConfig {
                     return t;
                 }
         );
-        log.info("🔧 SSE 线程池初始化完成，核心线程数: 10");
+        log.info("🔧 SSE 线程池初始化完成，核心线程数: {}", coreSize);
         return sseExecutor;
     }
 

@@ -405,17 +405,35 @@ const uploading = ref(false)
 // ============ Markdown 渲染 ============
 
 /**
+ * 代码内容存储 + 索引计数器
+ * 小白讲解：
+ * - codeStore 用来保存每个代码块的原始文本（key 是编号，value 是代码内容）
+ * - codeIndex 是自增编号，每渲染一个代码块就 +1
+ * 为什么要这样？因为 DOMPurify 会把 onclick 内联事件删掉，
+ * 所以我们改用 data-code-index 属性标记按钮，再通过事件委托来处理点击
+ */
+const codeStore = new Map<number, string>()
+let codeIndex = 0
+
+/**
  * 配置 marked 渲染器
  * 小白讲解：让 AI 回复中的代码块有语法高亮、复制按钮和语言标签
  */
 const renderer = new marked.Renderer()
 
-// 自定义代码块渲染：添加语言标签 + 复制按钮
-// marked v12 使用三参数签名 code(text, lang, escaped)
+/**
+ * 自定义代码块渲染
+ * 小白讲解：
+ * - 用白名单过滤 language，防止恶意代码注入（XSS）
+ * - 把代码内容存到 codeStore，按钮用 data-code-index 关联
+ * - 不再用 onclick 内联事件（会被 DOMPurify 清掉），改用事件委托
+ */
 renderer.code = function (code: string, lang?: string, _escaped?: boolean) {
-  const language = lang || 'text'
-  let highlighted: string
+  // 白名单过滤 language，防止 XSS
+  const allowedLangs = ['javascript', 'js', 'typescript', 'ts', 'python', 'py', 'java', 'html', 'css', 'sql', 'bash', 'sh', 'json', 'xml', 'yaml', 'markdown', 'md', 'go', 'rust', 'c', 'cpp', 'text']
+  const language = (lang && allowedLangs.includes(lang.toLowerCase())) ? lang.toLowerCase() : ''
 
+  let highlighted: string
   try {
     if (language && hljs.getLanguage(language)) {
       highlighted = hljs.highlight(code, { language }).value
@@ -426,35 +444,16 @@ renderer.code = function (code: string, lang?: string, _escaped?: boolean) {
     highlighted = code
   }
 
+  // 存储代码内容，用 data-code-index 关联
+  const currentIndex = codeIndex++
+  codeStore.set(currentIndex, code)
+
   return `<div class="code-block">
     <div class="code-header">
-      <span class="code-lang">${language}</span>
-      <button class="code-copy-btn" onclick="
-        const code = this.closest('.code-block').querySelector('code').textContent;
-        const btn = this;
-        if (navigator.clipboard && window.isSecureContext) {
-          navigator.clipboard.writeText(code).then(() => {
-            btn.textContent = '已复制';
-            setTimeout(() => { btn.textContent = '复制'; }, 2000);
-          }).catch(() => {
-            btn.textContent = '复制失败';
-            setTimeout(() => { btn.textContent = '复制'; }, 2000);
-          });
-        } else {
-          const ta = document.createElement('textarea');
-          ta.value = code;
-          ta.style.position = 'fixed';
-          ta.style.opacity = '0';
-          document.body.appendChild(ta);
-          ta.select();
-          try { document.execCommand('copy'); btn.textContent = '已复制'; }
-          catch { btn.textContent = '复制失败'; }
-          document.body.removeChild(ta);
-          setTimeout(() => { btn.textContent = '复制'; }, 2000);
-        }
-      ">复制</button>
+      <span class="code-lang">${language || 'text'}</span>
+      <button class="code-copy-btn" data-code-index="${currentIndex}">复制</button>
     </div>
-    <pre><code class="hljs language-${language}">${highlighted}</code></pre>
+    <pre><code class="hljs language-${language || 'text'}">${highlighted}</code></pre>
   </div>`
 }
 
@@ -465,10 +464,14 @@ marked.setOptions({
 
 /**
  * 渲染 Markdown 文本为 HTML
+ * 小白讲解：DOMPurify 会过滤危险标签，但我们需要允许 data-code-index 属性
+ * 否则复制按钮上的 data-code-index 会被删掉，事件委托就找不到对应代码了
  */
 function renderMarkdown(content: string): string {
   if (!content) return ''
-  return DOMPurify.sanitize(marked.parse(content) as string)
+  return DOMPurify.sanitize(marked.parse(content) as string, {
+    ADD_ATTR: ['data-code-index']
+  })
 }
 
 // ============ 会话操作 ============
@@ -684,6 +687,40 @@ onMounted(() => {
   chatStore.initTheme()
   chatStore.loadSessions()
   loadDocs()
+
+  // 代码块复制按钮 - 事件委托
+  // 小白讲解：不在每个按钮上写 onclick（会被 DOMPurify 删掉），
+  // 而是在 document 上统一监听点击事件，判断点击的是不是复制按钮
+  document.addEventListener('click', (e) => {
+    const btn = (e.target as HTMLElement).closest('.code-copy-btn')
+    if (!btn) return
+
+    const index = Number(btn.getAttribute('data-code-index'))
+    const code = codeStore.get(index)
+    if (!code) return
+
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(code).then(() => {
+        btn.textContent = '已复制'
+        setTimeout(() => { btn.textContent = '复制' }, 2000)
+      }).catch(() => {
+        btn.textContent = '复制失败'
+        setTimeout(() => { btn.textContent = '复制' }, 2000)
+      })
+    } else {
+      // 非安全上下文（如 HTTP）的降级方案
+      const ta = document.createElement('textarea')
+      ta.value = code
+      ta.style.position = 'fixed'
+      ta.style.opacity = '0'
+      document.body.appendChild(ta)
+      ta.select()
+      try { document.execCommand('copy'); btn.textContent = '已复制' }
+      catch { btn.textContent = '复制失败' }
+      document.body.removeChild(ta)
+      setTimeout(() => { btn.textContent = '复制' }, 2000)
+    }
+  })
 })
 
 onBeforeUnmount(() => {

@@ -1,8 +1,6 @@
 package com.aiagent.memory.vectorstore;
 
 import com.aiagent.dto.SearchResult;
-import com.aiagent.infra.config.AiProperties;
-import com.aiagent.llm.LlmProvider;
 import dev.langchain4j.data.embedding.Embedding;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.store.embedding.EmbeddingSearchRequest;
@@ -10,7 +8,6 @@ import dev.langchain4j.store.embedding.EmbeddingSearchResult;
 import dev.langchain4j.store.embedding.EmbeddingStore;
 import dev.langchain4j.store.embedding.inmemory.InMemoryEmbeddingStore;
 import jakarta.annotation.PostConstruct;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -32,23 +29,13 @@ import java.util.concurrent.ConcurrentHashMap;
  * 这样就不会和 QdrantVectorStoreStrategy 冲突了。
  *
  * 设计模式：
- * 公共逻辑（切分文档、生成向量、附加 metadata、搜索流程）全部在接口的 default 方法中，
- * 本类只需实现三个最小差异方法：
- * - getLlmProvider()：提供 LLM 提供商
- * - storeEmbeddings()：存到内存
- * - searchEmbeddings()：从内存搜索
+ * 切分文档、生成向量等公共逻辑已移到 EmbeddingService（LLM 层），
+ * 本类只负责"存"和"搜"，不再依赖 LlmProvider，消除了 Memory → LLM 的反向依赖。
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 @ConditionalOnProperty(name = "ai.vector-store.type", havingValue = "memory", matchIfMissing = true)
 public class InMemoryVectorStoreStrategy implements VectorStoreStrategy {
-
-    /** LLM 提供商（通过它获取 Embedding 模型，不绑定具体厂商） */
-    private final LlmProvider llmProvider;
-
-    /** AI 配置属性（从 application.yml 读取切分大小、最低相似度等配置） */
-    private final AiProperties aiProperties;
 
     // ============ 内存模式专用字段 ============
 
@@ -76,24 +63,14 @@ public class InMemoryVectorStoreStrategy implements VectorStoreStrategy {
     // ============ 实现最小差异方法 ============
 
     /**
-     * 提供 LLM 提供商（让接口的 default 方法能访问到）
-     */
-    @Override
-    public LlmProvider getLlmProvider() {
-        return llmProvider;
-    }
-
-    @Override
-    public AiProperties.Knowledge getKnowledgeConfig() {
-        return aiProperties.getKnowledge();
-    }
-
-    /**
      * 存入内存（InMemory 模式专用）
      *
      * 小白讲解：
      * 每个文档有自己的 EmbeddingStore，同时也会存一份到全局存储里，
      * 这样既能按文档删除，也能跨文档搜索。
+     *
+     * @param segments  段落列表（已切分、已附加 metadata）
+     * @param embeddings 向量列表（已由 EmbeddingService 生成）
      */
     @Override
     public void storeEmbeddings(List<TextSegment> segments, List<Embedding> embeddings) {
@@ -141,16 +118,21 @@ public class InMemoryVectorStoreStrategy implements VectorStoreStrategy {
      * 小白讲解：
      * 重写 searchRelevant() 加一个空库检查，避免空搜索浪费资源。
      * Qdrant 不需要这个检查，因为数据库自己会处理。
+     *
+     * @param queryEmbedding 查询向量（已由 EmbeddingService 生成）
+     * @param maxResults     最多返回几段
+     * @param minScore       最低相似度阈值
+     * @return 相关的文档段落
      */
     @Override
-    public List<SearchResult> searchRelevant(String query, int maxResults) {
+    public List<SearchResult> searchRelevant(Embedding queryEmbedding, int maxResults, double minScore) {
         if (vectorToDocMap.isEmpty()) {
             log.info("⚠️ 向量库为空，请先上传文档");
             return emptyResults();
         }
 
-        log.info("🔍 [MEMORY] 搜索: {}", truncateForLog(query, 50));
-        List<SearchResult> results = VectorStoreStrategy.super.searchRelevant(query, maxResults);
+        log.info("🔍 [MEMORY] 搜索中...");
+        List<SearchResult> results = VectorStoreStrategy.super.searchRelevant(queryEmbedding, maxResults, minScore);
         log.info("🔍 [MEMORY] 搜索完成，找到 {} 段相关内容", results.size());
         return results;
     }

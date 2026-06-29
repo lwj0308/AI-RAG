@@ -59,7 +59,7 @@ public class KnowledgeController {
             return Result.success(result);
         } catch (Exception e) {
             log.error("上传失败", e);
-            return Result.error("上传失败: " + e.getMessage());
+            return Result.error("上传失败，请检查文件格式是否正确");
         }
     }
 

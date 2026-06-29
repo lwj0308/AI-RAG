@@ -134,7 +134,8 @@ public class KnowledgeService {
         }
 
         // 生成唯一文件名（防止重名覆盖）
-        String safeFileName = originalFileName.replaceAll("[.]{2,}", "").replaceAll("[/\\\\]", "");
+        // 白名单方式：只保留字母、数字、中文、下划线、连字符、点号，其余替换为下划线
+        String safeFileName = originalFileName.replaceAll("[^a-zA-Z0-9\\u4e00-\\u9fa5._\\-]", "_");
         String uniqueFileName = UUID.randomUUID().toString().substring(0, 8) + "_" + safeFileName;
         Path targetPath = Paths.get(storagePath, uniqueFileName);
 

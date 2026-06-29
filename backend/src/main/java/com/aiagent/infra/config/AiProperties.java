@@ -35,6 +35,8 @@ public class AiProperties {
 
     private Knowledge knowledge = new Knowledge();
 
+    private SseExecutor sseExecutor = new SseExecutor();
+
     /**
      * 可选模型配置
      *
@@ -115,5 +117,20 @@ public class AiProperties {
 
         /** 搜索最低相似度阈值（0~1，越高越严格） */
         private double minScore = 0.5;
+    }
+
+    /**
+     * SSE 线程池配置
+     *
+     * 小白讲解：
+     * SSE 是长连接，每个聊天请求都要占一个线程。
+     * 线程池大小决定了能同时处理多少个聊天请求。
+     * 默认 10 个线程 = 最多 10 个人同时和 AI 聊天。
+     * 你可以在 application.yml 中修改，不用改代码。
+     */
+    @Data
+    public static class SseExecutor {
+        /** 核心线程数（同时处理的最大 SSE 请求数） */
+        private int coreSize = 10;
     }
 }
